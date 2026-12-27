@@ -1,6 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
+import { randomBytes } from "node:crypto";
 import rateLimit from "express-rate-limit";
 import { MongoClient, ObjectId } from "mongodb";
 import { initializeApp } from "firebase-admin/app";
@@ -12,7 +13,8 @@ await client.connect();
 const db = client.db(process.env.DB_NAME || "portfolio");
 
 const app = express();
-app.use(cors({ origin: process.env.CLIENT_URL }));
+app.set("trust proxy", 1);
+app.use(cors({ origin: process.env.CLIENT_URL?.split(",") }));
 app.use(express.json({ limit: "100kb" }));
 
 const wrap = (fn) => (req, res, next) => fn(req, res).catch(next);
@@ -57,8 +59,18 @@ app.post("/api/messages", rateLimit({ windowMs: 15 * 60 * 1000, limit: 5 }), wra
     const { name, email, message } = req.body;
     const valid = [name, email, message].every((v) => typeof v === "string" && v.trim() && v.length <= 2000);
     if (!valid) return res.status(400).json({ message: "Fill in all fields" });
-    await db.collection("messages").insertOne({ name, email, message, createdAt: new Date() });
-    res.status(201).json({ ok: true });
+    const code = randomBytes(8).toString("hex");
+    await db.collection("messages").insertOne({ code, status: "Open", name, email, message, createdAt: new Date() });
+    res.status(201).json({ code });
+}));
+
+app.get("/api/tickets/:code", rateLimit({ windowMs: 15 * 60 * 1000, limit: 30 }), wrap(async (req, res) => {
+    const ticket = await db.collection("messages").findOne(
+        { code: req.params.code },
+        { projection: { _id: 0, status: 1, message: 1, reply: 1 } }
+    );
+    if (!ticket) return res.status(404).json({ message: "Ticket not found" });
+    res.json(ticket);
 }));
 
 app.put("/api/profile", admin, wrap(async (req, res) => {
