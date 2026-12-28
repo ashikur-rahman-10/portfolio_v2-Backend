@@ -41,18 +41,19 @@ const admin = async (req, res, next) => {
     }
 };
 
-const allowed = ["projects", "skills", "experience", "messages"];
+const allowed = ["projects", "skills", "experience", "certificates", "messages"];
 const check = (req, res, next) =>
     allowed.includes(req.params.name) ? next() : res.status(404).end();
 
 app.get("/api/content", wrap(async (req, res) => {
-    const [profile, projects, skills, experience] = await Promise.all([
+    const [profile, projects, skills, experience, certificates] = await Promise.all([
         db.collection("profile").findOne({}),
         db.collection("projects").find().sort({ _id: -1 }).toArray(),
         db.collection("skills").find().toArray(),
         db.collection("experience").find().sort({ from: -1 }).toArray(),
+        db.collection("certificates").find().toArray(),
     ]);
-    res.json({ profile, projects: projects.map(toProject), skills: skills.filter((s) => s.title), experience });
+    res.json({ profile, projects: projects.map(toProject), skills: skills.filter((s) => s.title), experience, certificates });
 }));
 
 app.post("/api/messages", rateLimit({ windowMs: 15 * 60 * 1000, limit: 5 }), wrap(async (req, res) => {
